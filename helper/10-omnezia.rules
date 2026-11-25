@@ -1,0 +1,25 @@
+// Lets the Omnezia bar widget start and stop its tunnels without a password.
+//
+// The widget asks systemd to start/stop `omnezia-tunnel@<interface>.service`,
+// and this rule answers that request for an active, local session in wheel —
+// the same person who owns the tunnel configs. The grant is scoped to those
+// unit names and to start/stop jobs, so nothing else systemd can do is
+// unlocked, and no passwordless sudo entry is needed.
+polkit.addRule(function (action, subject) {
+  if (!subject.local || !subject.active || !subject.isInGroup("wheel")) {
+    return polkit.RESULT_NOT_HANDLED;
+  }
+
+  if (action.id === "org.freedesktop.systemd1.manage-units") {
+    var unit = action.details["unit"];
+    var job = action.details["job"];
+    if (
+      unit &&
+      job &&
+      (job === "start" || job === "stop" || job === "restart") &&
+      /^omnezia-tunnel@[A-Za-z0-9_.=-]{1,15}\.service$/.test(unit)
+    ) {
+      return polkit.RESULT_YES;
+    }
+  }
+});

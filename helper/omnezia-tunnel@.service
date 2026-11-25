@@ -1,0 +1,12 @@
+[Unit]
+Description=AmneziaWG tunnel %i
+After=network-online.target
+
+[Service]
+# awg-quick creates the interface and forks userspace amneziawg-go, which has
+# no PID file for systemd to track. The tunnel's real state is read from the
+# interface, so the unit only needs to run the start and stop steps.
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/omnezia-tunnel up %i
+ExecStop=/usr/local/bin/omnezia-tunnel down %i

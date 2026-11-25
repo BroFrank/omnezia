@@ -1,0 +1,37 @@
+{
+  "$schema": "https://raw.githubusercontent.com/omarchy/omarchy/main/schemas/plugin.json",
+  "schemaVersion": 1,
+  "id": "brofrank.omnezia",
+  "name": "Omnezia",
+  "version": "0.1.0",
+  "author": "BroFrank",
+  "license": "MIT",
+  "description": "AmneziaWG VPN client in the Omarchy bar: paste vpn:// keys, switch between connections, toggle the tunnel with a right click, and watch server, speed, ping and session traffic.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Omnezia",
+    "description": "Add and switch AmneziaWG connections, toggle the primary tunnel from the bar, and read server, speed, ping and session traffic.",
+    "category": "Network",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "refreshIntervalSec": 5
+    },
+    "schema": [
+      {
+        "key": "refreshIntervalSec",
+        "type": "integer",
+        "label": "Refresh interval (seconds)",
+        "min": 2,
+        "max": 60,
+        "step": 1,
+        "defaultValue": 5
+      }
+    ]
+  }
+}

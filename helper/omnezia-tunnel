@@ -1,0 +1,114 @@
+#!/bin/sh
+# Root-side tunnel helper for the Omnezia bar widget.
+#
+# Called by the omnezia-tunnel@.service unit as: omnezia-tunnel up|down <interface>
+#
+# The unit is startable by the local user through the polkit rule in
+# 10-omnezia.rules, which answers `manage-units` with RESULT_YES for the
+# omnezia-tunnel@ units only — so toggling the VPN costs no password, and no
+# passwordless sudo entry is needed for anything else.
+#
+# The guards matter: a root helper that took an arbitrary path could be talked
+# into reading files the caller does not own, so the interface name is checked
+# against awg-quick's own naming rule, the config directory comes from the
+# owner record written by install.sh, and the file's owner and permissions are
+# verified before root reads it.
+set -eu
+
+AWG_QUICK="/usr/bin/awg-quick"
+IP="/usr/bin/ip"
+STAT="/usr/bin/stat"
+GETENT="/usr/bin/getent"
+OWNER_FILE="/etc/omnezia/owner"
+
+die() {
+  echo "$1" >&2
+  exit 1
+}
+
+action="${1:-}"
+slug="${2:-}"
+
+case "$action" in
+  up | down) ;;
+  *) die "usage: omnezia-tunnel up|down <interface>" ;;
+esac
+
+# awg-quick accepts [a-zA-Z0-9_=+.-]{1,15} as the interface name, which it
+# takes from the config file's basename. Anything else is not a tunnel name.
+if [ -z "$slug" ]; then
+  die "interface name is empty"
+fi
+case "$slug" in
+  *[!A-Za-z0-9_.=-]*) die "interface name contains unsupported characters" ;;
+esac
+if [ "${#slug}" -gt 15 ]; then
+  die "interface name is longer than 15 characters"
+fi
+
+# Which account owns the tunnels. install.sh writes it; it holds no secret, so
+# the widget can read it too to tell "not installed" from "no connections".
+if [ ! -f "$OWNER_FILE" ]; then
+  die "no owner record — run omnezia's install.sh"
+fi
+uid=""
+conf_root=""
+while IFS= read -r line; do
+  case "$line" in
+    OMNEZIA_UID=*) uid="${line#OMNEZIA_UID=}" ;;
+    OMNEZIA_CONF_DIR=*) conf_root="${line#OMNEZIA_CONF_DIR=}" ;;
+  esac
+done < "$OWNER_FILE"
+if [ -z "$uid" ] || [ -z "$conf_root" ]; then
+  die "owner record is incomplete"
+fi
+case "$uid" in
+  *[!0-9]*) die "owner record holds a non-numeric uid" ;;
+esac
+case "$conf_root" in
+  /*) ;;
+  *) die "owner record holds a relative config directory" ;;
+esac
+
+home="$("$GETENT" passwd "$uid" | cut -d: -f6)"
+if [ -z "$home" ]; then
+  die "could not resolve the owner's home directory"
+fi
+# The recorded directory must live in that account's home, so a tampered
+# record cannot point root at someone else's files.
+case "$conf_root" in
+  "$home"/*) ;;
+  *) die "config directory is outside the owner's home" ;;
+esac
+
+conf="$conf_root/$slug.conf"
+if [ ! -f "$conf" ]; then
+  die "no config file for $slug"
+fi
+
+# Root is about to read this file; make sure the owner could read it too.
+owner="$("$STAT" -c '%u' "$conf")" || die "could not stat the config file"
+if [ "$owner" != "$uid" ]; then
+  die "config file is not owned by the tunnel owner"
+fi
+perms="$("$STAT" -c '%A' "$conf")" || die "could not stat the config file"
+case "$perms" in
+  *---) ;;
+  *) die "config file is readable by others" ;;
+esac
+dir_perms="$("$STAT" -c '%A' "$conf_root")" || die "could not stat the config directory"
+case "$dir_perms" in
+  *---) ;;
+  *) die "config directory is readable by others" ;;
+esac
+
+# Toggling a tunnel that is already in the wanted state is a no-op, so the
+# widget's optimistic switch does not report an awg-quick error.
+if [ "$action" = "up" ] && "$IP" link show "$slug" >/dev/null 2>&1; then
+  exit 0
+fi
+if [ "$action" = "down" ] && ! "$IP" link show "$slug" >/dev/null 2>&1; then
+  exit 0
+fi
+
+exec "$AWG_QUICK" "$action" "$conf"
