@@ -14,6 +14,11 @@ Panel {
   ipcTarget: "brofrank.omnezia"
   manageIpc: false
 
+  // The slot the bar gives the widget is sized from the widget's own implicit
+  // size, so without this the root is 0x0 and the icon paints outside it.
+  implicitWidth: button.implicitWidth
+  implicitHeight: button.implicitHeight
+
   // Content items are built lazily on first open, so they are null until then.
   readonly property Item panelFlick: panel.loadedContent ? panel.loadedContent.panelFlick : null
   readonly property Item hero: panel.loadedContent ? panel.loadedContent.hero : null
@@ -175,6 +180,20 @@ Panel {
     function down(): string { if (service.activeId !== "") service.stopTunnel(service.activeId); return "ok" }
     function toggleVpn(): string { service.togglePrimary(); return "ok" }
     function status(): string { return service.statusText }
+    function debug(): string {
+      return JSON.stringify({
+        ready: service.ready,
+        units: service.unitsInstalled,
+        backend: service.backendInstalled,
+        checked: service.checkedEnvironment,
+        count: service.connectionCount,
+        primary: service.primaryId,
+        active: service.activeId,
+        action: service.actionKind,
+        busy: service.busy,
+        error: service.lastError
+      })
+    }
     function addKey(key: string): string { service.addKey(key); return service.lastError === "" ? "ok" : service.lastError }
   }
 
